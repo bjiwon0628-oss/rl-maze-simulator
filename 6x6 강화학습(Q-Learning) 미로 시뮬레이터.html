@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<!-- saved from url=(0072)file:///C:/Users/whdtj/Desktop/%EB%AF%B8%EB%A1%9C%EC%8B%9C%EB%AE%AC.html -->
+<html lang="ko"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <title>6x6 강화학습(Q-Learning) 미로 시뮬레이터</title>
+    <style>
+        :root {
+            --bg-color: #f5f6fa;
+            --primary-color: #2f3640;
+            --wall-color: #718093;
+            --road-color: #ffffff;
+            --agent-color: #9c88ff;
+            --success-color: #4cd137;
+            --fail-color: #e84118;
+        }
+
+        body {
+            font-family: 'Malgun Gothic', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            color: var(--primary-color);
+        }
+
+        .wrapper {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+
+        h1 { text-align: center; margin-bottom: 5px; font-size: 22pt; }
+        .sub-title { text-align: center; color: #7f8c8d; margin-bottom: 25px; font-size: 11pt; }
+
+        .main-layout {
+            display: flex;
+            gap: 25px;
+        }
+
+        .left-box { flex: 1.2; text-align: center; }
+        .right-box { flex: 1; display: flex; flex-direction: column; }
+
+        /* 6x6 미로 스타일 */
+        .maze-container {
+            display: inline-block;
+            border: 4px solid var(--primary-color);
+            background-color: var(--wall-color);
+            padding: 2px;
+            border-radius: 6px;
+        }
+
+        .maze-row { display: flex; }
+
+        .maze-cell {
+            width: 55px;
+            height: 55px;
+            margin: 2px;
+            background-color: var(--road-color);
+            border-radius: 4px;
+            position: relative;
+        }
+
+        .maze-cell.wall { background-color: var(--wall-color); }
+        .maze-cell.start::after { content: "출발"; position: absolute; bottom: 2px; width: 100%; text-align: center; font-size: 8pt; color: #7f8c8d; font-weight: bold; }
+        .maze-cell.goal { background-color: #fbc531; }
+        .maze-cell.goal::after { content: "🎁"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 18pt; }
+
+        .robot {
+            width: 40px;
+            height: 40px;
+            background-color: var(--agent-color);
+            border-radius: 50%;
+            position: absolute;
+            top: 7px;
+            left: 7px;
+            transition: all 0.15s ease;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16pt;
+        }
+
+        /* 컨트롤러 */
+        .btn-group { margin-top: 20px; }
+        button {
+            padding: 10px 20px;
+            font-size: 11pt;
+            font-weight: bold;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 0 5px;
+            background-color: var(--primary-color);
+            color: white;
+        }
+        button:hover { opacity: 0.9; }
+        #btn-reset { background-color: #7f8c8d; }
+
+        /* 정보창 및 로그 */
+        .status-panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid var(--agent-color);
+            margin-bottom: 15px;
+            font-size: 11pt;
+        }
+        .status-panel table { width: 100%; border-collapse: collapse; }
+        .status-panel td { padding: 4px 0; }
+
+        .log-area {
+            background: #2f3640;
+            color: #f5f6fa;
+            font-family: monospace;
+            padding: 12px;
+            border-radius: 6px;
+            height: 250px;
+            overflow-y: auto;
+            font-size: 9.5pt;
+            flex-grow: 1;
+        }
+        .log-area::-webkit-scrollbar { width: 8px; }
+        .log-area::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        .log-line { margin-bottom: 4px; }
+        .log-line.fail { color: #ff7675; }
+        .log-line.success { color: #55efc4; }
+        .log-line.info { color: #74b9ff; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <h1>🤖 6x6 강화학습(Q-Learning) 미로 시뮬레이터</h1>
+    <div class="sub-title">벽 충돌 및 목적지 도달 시 에피소드가 리셋되며, <strong>Q-Table(기억 지도)</strong>을 누적하여 점차 최단 경로를 학습합니다.</div>
+
+    <div class="main-layout">
+        <div class="left-box">
+            <div class="maze-container" id="maze"><div class="maze-row"><div class="maze-cell start" id="c-0-0"></div><div class="maze-cell" id="c-0-1"></div><div class="maze-cell wall" id="c-0-2"></div><div class="maze-cell" id="c-0-3"></div><div class="maze-cell" id="c-0-4"></div><div class="maze-cell" id="c-0-5"></div></div><div class="maze-row"><div class="maze-cell wall" id="c-1-0"></div><div class="maze-cell" id="c-1-1"></div><div class="maze-cell wall" id="c-1-2"></div><div class="maze-cell" id="c-1-3"></div><div class="maze-cell wall" id="c-1-4"></div><div class="maze-cell" id="c-1-5"></div></div><div class="maze-row"><div class="maze-cell" id="c-2-0"></div><div class="maze-cell" id="c-2-1"></div><div class="maze-cell" id="c-2-2"></div><div class="maze-cell" id="c-2-3"></div><div class="maze-cell wall" id="c-2-4"></div><div class="maze-cell" id="c-2-5"></div></div><div class="maze-row"><div class="maze-cell" id="c-3-0"></div><div class="maze-cell wall" id="c-3-1"></div><div class="maze-cell wall" id="c-3-2"></div><div class="maze-cell" id="c-3-3"></div><div class="maze-cell" id="c-3-4"><div class="robot" id="bot">🤖</div></div><div class="maze-cell" id="c-3-5"></div></div><div class="maze-row"><div class="maze-cell" id="c-4-0"></div><div class="maze-cell" id="c-4-1"></div><div class="maze-cell wall" id="c-4-2"></div><div class="maze-cell wall" id="c-4-3"></div><div class="maze-cell wall" id="c-4-4"></div><div class="maze-cell" id="c-4-5"></div></div><div class="maze-row"><div class="maze-cell wall" id="c-5-0"></div><div class="maze-cell" id="c-5-1"></div><div class="maze-cell" id="c-5-2"></div><div class="maze-cell" id="c-5-3"></div><div class="maze-cell" id="c-5-4"></div><div class="maze-cell goal" id="c-5-5"></div></div></div>
+            <div class="btn-group">
+                <button id="btn-step">1단계 진행</button>
+                <button id="btn-auto">자동 실행</button>
+                <button id="btn-reset">초기화</button>
+            </div>
+        </div>
+
+        <div class="right-box">
+            <div class="status-panel">
+                <strong>📊 학습 실시간 스펙</strong>
+                <table style="margin-top: 8px;">
+                    <tbody><tr>
+                        <td>현재 에피소드: <span id="ep-val" style="font-weight:bold; color:var(--fail-color);">343</span></td>
+                        <td>현재 위치: (<span id="pos-val">3,4</span>)</td>
+                    </tr>
+                    <tr>
+                        <td>이번 판 걸음수: <span id="step-val">7</span>보</td>
+                        <td>탐험율(ε-greedy): <span id="epsilon-val">0.03</span></td>
+                    </tr>
+                </tbody></table>
+            </div>
+
+            <div style="font-weight: bold; margin-bottom: 5px;">📜 에이전트 행동 로그</div>
+            <div class="log-area" id="log-box">
+                <div class="log-line info">강화학습 환경이 구축되었습니다. [자동 실행]을 권장합니다.</div>
+            <div class="log-line fail">[Ep 1] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 2] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 3] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 4] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 5] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 6] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 7] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 8] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 9] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 10] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 11] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 12] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 13] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 14] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 15] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 16] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 17] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 18] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 19] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 20] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 21] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 22] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 23] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 24] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 25] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 26] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 27] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 28] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 29] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 30] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 31] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 32] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 33] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 34] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 35] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 36] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 37] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 38] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 39] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 40] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 41] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 42] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 43] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 44] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 45] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 46] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 47] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 48] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 49] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 50] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 51] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 52] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 53] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 54] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 55] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 56] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 57] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 58] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 59] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 60] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 61] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 62] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 63] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 64] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 65] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 66] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 67] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 68] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 69] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 70] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 71] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 72] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 73] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 74] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 75] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 76] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 77] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 78] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 79] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 80] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 81] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 82] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 83] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 84] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 85] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 86] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 87] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 88] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 89] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 90] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 91] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 92] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 93] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 94] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 95] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 96] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 97] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 98] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 99] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 100] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 101] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 102] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 103] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 104] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 105] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 106] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 107] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 108] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 109] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 110] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 111] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 112] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 113] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 114] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 115] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 116] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 117] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 118] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 119] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 120] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 121] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 122] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 123] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 124] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 125] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 126] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 127] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 128] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 129] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 130] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 131] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 132] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 133] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 134] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 135] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 136] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 137] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 138] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 139] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 140] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 141] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 142] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 143] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 144] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 145] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 146] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 147] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 148] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 149] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 150] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 151] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 152] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 153] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 154] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 155] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 156] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 157] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 158] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 159] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 160] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 161] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 162] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 163] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 164] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 165] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 166] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 167] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 168] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 169] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 170] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 171] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 172] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 173] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 174] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 175] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 176] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 177] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 178] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 179] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 180] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 181] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 182] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 183] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 184] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 185] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 186] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 187] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 188] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 189] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 190] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 191] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 192] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 193] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 194] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 195] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 196] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 197] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 198] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 199] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 200] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 201] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 202] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 203] 목적지 탈출 성공!! (16보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 204] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 205] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 206] 목적지 탈출 성공!! (26보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 207] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 208] 목적지 탈출 성공!! (16보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 209] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 210] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 211] 목적지 탈출 성공!! (22보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 212] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 213] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 214] 목적지 탈출 성공!! (14보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 215] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 216] 목적지 탈출 성공!! (24보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 217] 목적지 탈출 성공!! (24보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 218] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 219] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 220] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 221] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 222] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 223] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 224] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 225] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 226] 목적지 탈출 성공!! (20보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 227] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 228] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 229] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 230] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 231] 목적지 탈출 성공!! (20보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 232] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 233] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 234] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 235] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 236] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 237] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 238] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 239] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 240] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 241] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 242] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 243] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 244] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 245] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 246] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 247] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 248] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 249] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 250] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 251] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 252] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 253] 목적지 탈출 성공!! (14보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 254] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 255] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 256] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 257] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 258] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 259] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 260] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 261] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 262] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 263] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 264] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 265] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 266] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 267] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 268] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 269] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 270] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 271] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 272] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 273] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 274] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 275] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 276] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 277] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 278] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 279] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 280] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 281] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 282] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 283] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 284] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 285] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 286] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 287] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 288] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 289] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 290] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 291] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 292] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line fail">[Ep 293] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 294] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 295] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 296] 벽 충돌(우) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 297] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 298] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 299] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 300] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 301] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 302] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 303] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 304] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 305] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 306] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 307] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 308] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 309] 벽 충돌(좌) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 310] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 311] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 312] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 313] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 314] 벽 충돌(하) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 315] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 316] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 317] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 318] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 319] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 320] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 321] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 322] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 323] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 324] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 325] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 326] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 327] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 328] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 329] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 330] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line fail">[Ep 331] 벽 충돌(상) 💥 처음으로 리셋</div><div class="log-line success">🎉 [Ep 332] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 333] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 334] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 335] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 336] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 337] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 338] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 339] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 340] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 341] 목적지 탈출 성공!! (12보 만에 달성) -&gt; 다음 학습 시작</div><div class="log-line success">🎉 [Ep 342] 목적지 탈출 성공!! (10보 만에 달성) -&gt; 다음 학습 시작</div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 6x6 미로 맵 배치 (0: 통로, 1: 벽, 2: 탈출구)
+    const mazeData = [
+        [0, 0, 1, 0, 0, 0],
+        [1, 0, 1, 0, 1, 0],
+        [0, 0, 0, 0, 1, 0],
+        [0, 1, 1, 0, 0, 0],
+        [0, 0, 1, 1, 1, 0],
+        [1, 0, 0, 0, 0, 2]
+    ];
+    const size = 6;
+    const actions = [
+        { dr: -1, dc: 0, name: "상" }, // 0
+        { dr: 1, dc: 0, name: "하" },  // 1
+        { dr: 0, dc: -1, name: "좌" }, // 2
+        { dr: 0, dc: 1, name: "우" }   // 3
+    ];
+
+    // Q-Table 초기화
+    let qTable = [];
+    for(let r=0; r<size; r++) {
+        qTable[r] = [];
+        for(let c=0; c<size; c++) {
+            qTable[r][c] = [0.0, 0.0, 0.0, 0.0];
+        }
+    }
+
+    // 강화학습 하이퍼파라미터
+    const alpha = 0.1;      // 학습률 (Learning Rate)
+    const gamma = 0.9;      // 할인율 (Discount Factor)
+    let epsilon = 0.9;      // 탐험율 (Exploration)
+    const epsilonDecay = 0.99; // 매 에피소드마다 랜덤성 줄임 (지속 학습을 위해 약간 완화)
+
+    // 상태 변수
+    let r = 0, c = 0;
+    let episode = 1;
+    let steps = 0;
+    let timer = null;
+    let isRunning = false;
+
+    // UI 바인딩
+    const mazeEl = document.getElementById('maze');
+    const logBox = document.getElementById('log-box');
+    
+    function drawMaze() {
+        mazeEl.innerHTML = '';
+        for(let i=0; i<size; i++) {
+            const row = document.createElement('div');
+            row.className = 'maze-row';
+            for(let j=0; j<size; j++) {
+                const cell = document.createElement('div');
+                cell.className = 'maze-cell';
+                cell.id = `c-${i}-${j}`;
+                if(mazeData[i][j] === 1) cell.classList.add('wall');
+                if(mazeData[i][j] === 2) cell.classList.add('goal');
+                if(i === 0 && j === 0) cell.classList.add('start');
+                row.appendChild(cell);
+            }
+            mazeEl.appendChild(row);
+        }
+        const robot = document.createElement('div');
+        robot.className = 'robot';
+        robot.id = 'bot';
+        robot.innerText = '🤖';
+        document.getElementById('c-0-0').appendChild(robot);
+    }
+
+    function updateUI() {
+        const bot = document.getElementById('bot');
+        const targetCell = document.getElementById(`c-${r}-${c}`);
+        if (targetCell && bot) {
+            targetCell.appendChild(bot);
+        }
+        document.getElementById('ep-val').innerText = episode;
+        document.getElementById('pos-val').innerText = `${r},${c}`;
+        document.getElementById('step-val').innerText = steps;
+        document.getElementById('epsilon-val').innerText = epsilon.toFixed(2);
+    }
+
+    function addLog(msg, type='') {
+        const line = document.createElement('div');
+        line.className = `log-line ${type}`;
+        line.innerText = msg;
+        logBox.appendChild(line);
+        logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    // ε-greedy 기반 행동 결정
+    function chooseAction(currR, currC) {
+        if (Math.random() < epsilon) {
+            return Math.floor(Math.random() * 4);
+        } else {
+            let qValues = qTable[currR][currC];
+            let maxQ = Math.max(...qValues);
+            let candidates = [];
+            for(let a=0; a<4; a++) { if(qValues[a] === maxQ) candidates.push(a); }
+            return candidates[Math.floor(Math.random() * candidates.length)];
+        }
+    }
+
+    // 1스텝 실행 연산 루프
+    function step() {
+        steps++;
+        let a = chooseAction(r, c);
+        let act = actions[a];
+        let nextR = r + act.dr;
+        let nextC = c + act.dc;
+
+        // 1. 충돌 케이스 처리 (벽 마주함)
+        if (nextR < 0 || nextR >= size || nextC < 0 || nextC >= size || mazeData[nextR][nextC] === 1) {
+            addLog(`[Ep ${episode}] 벽 충돌(${act.name}) 💥 처음으로 리셋`, 'fail');
+            
+            let reward = -1.0;
+            qTable[r][c][a] = qTable[r][c][a] + alpha * (reward + gamma * 0 - qTable[r][c][a]);
+
+            // 환경 리셋 (Q-Table 유지)
+            r = 0; c = 0;
+            episode++;
+            steps = 0;
+            epsilon = Math.max(0.01, epsilon * epsilonDecay);
+            updateUI();
+            return;
+        }
+
+        // 2. 목적지 도달 케이스 (★수정됨: 멈추지 않고 다음 에피소드로 연속 학습)
+        if (mazeData[nextR][nextC] === 2) {
+            addLog(`🎉 [Ep ${episode}] 목적지 탈출 성공!! (${steps}보 만에 달성) -> 다음 학습 시작`, 'success');
+            
+            let reward = 10.0;
+            // 목적지는 종료 상태이므로 다음 상태의 미래 가치(nextMaxQ)는 0입니다.
+            qTable[r][c][a] = qTable[r][c][a] + alpha * (reward + gamma * 0 - qTable[r][c][a]);
+
+            // 목적지 도달 후 즉시 출발점으로 에이전트 리셋하여 연속 학습 유도
+            r = 0; c = 0;
+            episode++;
+            steps = 0;
+            epsilon = Math.max(0.01, epsilon * epsilonDecay); // 성공 후에도 탐험율을 낮춰 아는 길로 가도록 유도
+            updateUI();
+            return;
+        }
+
+        // 3. 일반 안전 이동 케이스
+        let reward = -0.01; 
+        let nextMaxQ = Math.max(...qTable[nextR][nextC]);
+        
+        qTable[r][c][a] = qTable[r][c][a] + alpha * (reward + gamma * nextMaxQ - qTable[r][c][a]);
+
+        r = nextR; c = nextC;
+        updateUI();
+    }
+
+    function toggleAuto() {
+        if(isRunning) { stop(); } 
+        else {
+            isRunning = true;
+            document.getElementById('btn-auto').innerText = "일시 정지";
+            document.getElementById('btn-step').disabled = true;
+            timer = setInterval(step, 40); // 원활한 연속 시각화를 위해 속도를 미세하게 상향 (0.04초)
+        }
+    }
+
+    function stop() {
+        isRunning = false;
+        document.getElementById('btn-auto').innerText = "자동 실행";
+        document.getElementById('btn-step').disabled = false;
+        clearInterval(timer);
+    }
+
+    document.getElementById('btn-step').addEventListener('click', step);
+    document.getElementById('btn-auto').addEventListener('click', toggleAuto);
+    document.getElementById('btn-reset').addEventListener('click', () => {
+        stop();
+        r = 0; c = 0; episode = 1; steps = 0; epsilon = 0.9;
+        for(let i=0; i<size; i++)
+            for(let j=0; j<size; j++) qTable[i][j] = [0.0, 0.0, 0.0, 0.0];
+        document.getElementById('btn-step').disabled = false;
+        document.getElementById('btn-auto').disabled = false;
+        addLog("시뮬레이터가 초기화되었습니다.", "info");
+        drawMaze();
+        updateUI();
+    });
+
+    // 실행 초기화
+    drawMaze();
+    updateUI();
+</script>
+
+</body></html>
